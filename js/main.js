@@ -538,3 +538,134 @@
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
   });
 })();
+
+/* ==========================================================================
+   Pegatina holográfica: inclinación y brillo que siguen al puntero
+   (y al giro del móvil); en reposo flota y un destello la recorre.
+   ========================================================================== */
+(function () {
+  var card = document.querySelector("[data-sticker-card]");
+  if (!card) return;
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+  var zone = card.closest(".hero") || card;
+  var raf = 0, target = null, leaveT = 0;
+  function apply() {
+    raf = 0;
+    if (!target) return;
+    card.style.setProperty("--rx", target.rx + "deg");
+    card.style.setProperty("--ry", target.ry + "deg");
+    card.style.setProperty("--mx", target.mx + "%");
+    card.style.setProperty("--my", target.my + "%");
+    card.style.setProperty("--shift", target.shift);
+  }
+  function set(nx, ny) { // nx, ny en [-1, 1]
+    target = { rx: (-ny * 16).toFixed(2), ry: (nx * 20).toFixed(2), mx: (50 + nx * 45).toFixed(1), my: (50 + ny * 45).toFixed(1), shift: (150 + nx * 120 + ny * 60).toFixed(1) };
+    if (!raf) raf = requestAnimationFrame(apply);
+  }
+  function reset() {
+    card.classList.remove("is-tilting");
+    ["--rx", "--ry", "--mx", "--my", "--shift"].forEach(function (p) { card.style.removeProperty(p); });
+  }
+  zone.addEventListener("pointermove", function (e) {
+    if (e.pointerType === "touch") return;
+    var r = card.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var nx = Math.max(-1, Math.min(1, (e.clientX - cx) / (window.innerWidth / 2.2)));
+    var ny = Math.max(-1, Math.min(1, (e.clientY - cy) / (window.innerHeight / 2.2)));
+    clearTimeout(leaveT);
+    card.classList.add("is-tilting");
+    set(nx, ny);
+  });
+  zone.addEventListener("pointerleave", function () { leaveT = setTimeout(reset, 120); });
+  // Toque: la pegatina "se despega" un instante
+  card.addEventListener("pointerdown", function () {
+    card.animate([{ transform: getComputedStyle(card).transform }, { transform: "rotate(-4deg) scale(1.08) rotateX(18deg)" }, { transform: getComputedStyle(card).transform }], { duration: 520, easing: "cubic-bezier(.23,1,.32,1)" });
+  });
+  // Móvil: el brillo responde a la inclinación del dispositivo, si el navegador la da sin pedir permiso
+  if ("DeviceOrientationEvent" in window && typeof DeviceOrientationEvent.requestPermission !== "function") {
+    window.addEventListener("deviceorientation", function (e) {
+      if (e.gamma == null) return;
+      card.classList.add("is-tilting");
+      set(Math.max(-1, Math.min(1, e.gamma / 30)), Math.max(-1, Math.min(1, (e.beta - 40) / 30)));
+    }, { passive: true });
+  }
+})();
+
+/* ==========================================================================
+   Por qué invertir: tarjetas que se encienden, contadores, prueba de 50 ms y simulador
+   ========================================================================== */
+(function () {
+  var section = document.querySelector(".invest");
+  if (!section) return;
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var nf = function (n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
+
+  function countUp(el) {
+    var to = parseFloat(el.dataset.count), dec = +el.dataset.dec || 0, pre = el.dataset.prefix || "", suf = el.dataset.suffix || "";
+    if (reduce) { el.textContent = pre + nf(to, dec) + suf; return; }
+    var t0 = performance.now(), dur = 1400;
+    (function tick(now) {
+      var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+      el.textContent = pre + nf(to * e, dec) + suf;
+      if (k < 1) requestAnimationFrame(tick);
+    })(t0);
+  }
+  var cards = [].slice.call(section.querySelectorAll("[data-iv-card]"));
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var c = en.target;
+        setTimeout(function () { c.classList.add("is-on"); var n = c.querySelector("[data-count]"); if (n) countUp(n); }, (cards.indexOf(c) % 3) * 120);
+        io.unobserve(c);
+      });
+    }, { threshold: 0.35 });
+    cards.forEach(function (c) { io.observe(c); });
+  } else cards.forEach(function (c) { c.classList.add("is-on"); });
+
+  /* 50 ms: se enseña una web durante exactamente 3 fotogramas (~50 ms a 60 Hz) */
+  [].slice.call(section.querySelectorAll("[data-blink]")).forEach(function (btn) {
+    var box = btn.parentNode, flash = box.querySelector(".iv-flash"), msg = box.querySelector(".iv-blink-msg");
+    btn.addEventListener("click", function () {
+      msg.textContent = "Atento…";
+      setTimeout(function () {
+        flash.classList.add("is-on");
+        var t0 = performance.now();
+        (function hold(now) {
+          if (now - t0 < 50) return requestAnimationFrame(hold);
+          flash.classList.remove("is-on");
+          msg.textContent = "Ya te has hecho una idea de esa marca. Tus clientes también: en 50 ms.";
+        })(t0);
+      }, 700);
+    });
+  });
+
+  /* Simulador */
+  var sim = section.querySelector("[data-iv-sim]");
+  if (!sim) return;
+  var $in = function (k) { return sim.querySelector('[data-in="' + k + '"]'); };
+  var $out = function (k) { return sim.querySelector('[data-out="' + k + '"]'); };
+  var eur = function (n) { return nf(Math.round(n)) + " €"; };
+  function fill(r) { var p = (r.value - r.min) / (r.max - r.min) * 100; r.style.setProperty("--p", p + "%"); }
+  function update() {
+    var v = +$in("visits").value, c = +$in("conv").value / 100, t = +$in("ticket").value;
+    var lift = +(sim.querySelector('input[name="iv-scn"]:checked') || { value: .35 }).value;
+    var now = v * c * t, next = v * c * (1 + lift) * t, gain = next - now;
+    $out("visits").textContent = nf(v);
+    $out("conv").textContent = nf(c * 100, 1) + " %";
+    $out("ticket").textContent = eur(t);
+    $out("now").textContent = eur(now);
+    $out("next").textContent = eur(next);
+    $out("year").textContent = "+" + eur(gain * 12);
+    $out("clients").textContent = "+" + nf(Math.round(v * c * lift));
+    var days = gain > 0 ? Math.ceil(799.99 / gain * 30) : 0;
+    $out("payback").textContent = !gain ? "—" : days <= 1 ? "1 día" : days < 60 ? days + " días" : nf(Math.ceil(days / 30)) + " meses";
+    sim.querySelector('[data-bar="now"]').style.setProperty("--s", (now / next).toFixed(3));
+    sim.querySelector('[data-bar="next"]').style.setProperty("--s", 1);
+    [].slice.call(sim.querySelectorAll('input[type="range"]')).forEach(fill);
+  }
+  sim.addEventListener("input", update);
+  sim.addEventListener("change", update);
+  update();
+})();
