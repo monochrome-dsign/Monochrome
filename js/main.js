@@ -329,7 +329,7 @@
     n.textContent = Math.floor(monthsBetween(n.getAttribute("data-years-since"), "now") / 12);
   });
 
-  var counters = $$("[data-count]");
+  var counters = $$("[data-count]:not(.iv-num)");
   function runCount(n) {
     var end = parseInt(n.textContent, 10) || 0;
     if (reduceMotion || end < 2) return;
@@ -593,7 +593,7 @@
 })();
 
 /* ==========================================================================
-   Por qué invertir: tarjetas que se encienden, contadores, prueba de 50 ms y simulador
+   Por qué invertir: tarjetas que se encienden y contadores
    ========================================================================== */
 (function () {
   var section = document.querySelector(".invest");
@@ -624,48 +624,4 @@
     cards.forEach(function (c) { io.observe(c); });
   } else cards.forEach(function (c) { c.classList.add("is-on"); });
 
-  /* 50 ms: se enseña una web durante exactamente 3 fotogramas (~50 ms a 60 Hz) */
-  [].slice.call(section.querySelectorAll("[data-blink]")).forEach(function (btn) {
-    var box = btn.parentNode, flash = box.querySelector(".iv-flash"), msg = box.querySelector(".iv-blink-msg");
-    btn.addEventListener("click", function () {
-      msg.textContent = "Atento…";
-      setTimeout(function () {
-        flash.classList.add("is-on");
-        var t0 = performance.now();
-        (function hold(now) {
-          if (now - t0 < 50) return requestAnimationFrame(hold);
-          flash.classList.remove("is-on");
-          msg.textContent = "Ya te has hecho una idea de esa marca. Tus clientes también: en 50 ms.";
-        })(t0);
-      }, 700);
-    });
-  });
-
-  /* Simulador */
-  var sim = section.querySelector("[data-iv-sim]");
-  if (!sim) return;
-  var $in = function (k) { return sim.querySelector('[data-in="' + k + '"]'); };
-  var $out = function (k) { return sim.querySelector('[data-out="' + k + '"]'); };
-  var eur = function (n) { return nf(Math.round(n)) + " €"; };
-  function fill(r) { var p = (r.value - r.min) / (r.max - r.min) * 100; r.style.setProperty("--p", p + "%"); }
-  function update() {
-    var v = +$in("visits").value, c = +$in("conv").value / 100, t = +$in("ticket").value;
-    var lift = +(sim.querySelector('input[name="iv-scn"]:checked') || { value: .35 }).value;
-    var now = v * c * t, next = v * c * (1 + lift) * t, gain = next - now;
-    $out("visits").textContent = nf(v);
-    $out("conv").textContent = nf(c * 100, 1) + " %";
-    $out("ticket").textContent = eur(t);
-    $out("now").textContent = eur(now);
-    $out("next").textContent = eur(next);
-    $out("year").textContent = "+" + eur(gain * 12);
-    $out("clients").textContent = "+" + nf(Math.round(v * c * lift));
-    var days = gain > 0 ? Math.ceil(799.99 / gain * 30) : 0;
-    $out("payback").textContent = !gain ? "—" : days <= 1 ? "1 día" : days < 60 ? days + " días" : nf(Math.ceil(days / 30)) + " meses";
-    sim.querySelector('[data-bar="now"]').style.setProperty("--s", (now / next).toFixed(3));
-    sim.querySelector('[data-bar="next"]').style.setProperty("--s", 1);
-    [].slice.call(sim.querySelectorAll('input[type="range"]')).forEach(fill);
-  }
-  sim.addEventListener("input", update);
-  sim.addEventListener("change", update);
-  update();
 })();
